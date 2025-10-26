@@ -1,0 +1,365 @@
+---
+title: "Chapter 3 - R for beginners"
+author: --
+date: ---
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r cars}
+summary(cars)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
+
+```{r}
+knitr::opts_chunk$set(
+  error=TRUE,
+  collapse=FALSE,
+  echo=TRUE,
+  comment = "#>",
+  fig.width = 5.5,
+  fig.align = "center",
+  out.width = "49%",
+  warning=FALSE,
+  message=FALSE,
+  row.print=25
+)
+if (!require(mlba)) {
+  library(devtools)
+  install_github("gedeck/mlba/mlba", force=TRUE)
+}
+
+housing.df <- mlba::BostonHousing
+Amtrak.df <- mlba::Amtrak
+library(forecast)
+
+# Data Visualization
+## Data Examples
+### Example 1: Boston Housing Data
+
+housing.df <- mlba::BostonHousing
+head(housing.df, 9)
+
+# Time series
+ridership.ts <- ts(Amtrak.df$Ridership, start=c(1991, 1), freq=12)
+plot(ridership.ts, xlab="Year", ylab="Ridership (in 000s)")
+
+# Scatterplot
+plot(housing.df$MEDV ~ housing.df$LSTAT, xlab="LSTAT", ylab="MEDV")
+
+# Barplot: MEDV per CHAS
+MEDV.per.CHAS <- aggregate(housing.df$MEDV, by=list(housing.df$CHAS), FUN=mean)
+names(MEDV.per.CHAS) <- c("CHAS", "MeanMEDV")
+
+barplot(MEDV.per.CHAS$MeanMEDV, 
+        names.arg=MEDV.per.CHAS$CHAS,
+        xlab="CHAS", ylab="Mean MEDV")
+
+# Barplot: CAT.MEDV per CHAS
+CATMEDV.per.CHAS <- aggregate(housing.df$CAT.MEDV, by=list(housing.df$CHAS), FUN=mean)
+names(CATMEDV.per.CHAS) <- c("CHAS", "MeanCATMEDV")
+CATMEDV.per.CHAS$CHAS <- factor(CATMEDV.per.CHAS$CHAS)
+
+barplot(CATMEDV.per.CHAS$MeanCATMEDV * 100,
+        names.arg=CATMEDV.per.CHAS$CHAS,
+        xlab="CHAS", ylab="% of CAT.MEDV")
+
+## Distribution Plots: Boxplots and Histograms
+```{r}
+## histogram of MEDV
+hist(housing.df$MEDV, xlab="MEDV")
+## boxplot of MEDV for different values of CHAS
+boxplot(housing.df$MEDV ~ housing.df$CHAS, xlab="CHAS", ylab="MEDV")
+
+## side-by-side boxplots
+# use par() to split the plots into panels.
+par(mfcol=c(1, 4))
+boxplot(housing.df$NOX ~ housing.df$CAT.MEDV, xlab="CAT.MEDV", ylab="NOX")
+boxplot(housing.df$LSTAT ~ housing.df$CAT.MEDV, xlab="CAT.MEDV", ylab="LSTAT")
+boxplot(housing.df$PTRATIO ~ housing.df$CAT.MEDV, xlab="CAT.MEDV", ylab="PTRATIO")
+boxplot(housing.df$INDUS ~ housing.df$CAT.MEDV, xlab="CAT.MEDV", ylab="INDUS")
+
+### Heatmaps: Visualizing Correlations and Missing Values
+```{r}
+## simple heatmap of correlations (without values)
+heatmap(cor(housing.df), Rowv=NA, Colv=NA)
+
+## ggplot heatmap (no numbers in tiles) with legend from -1 to 1
+library(reshape2)
+library(ggplot2)
+
+
+cor.mat <- round(cor(housing.df), 2)
+melted.cor.mat <- melt(cor.mat)  # gives Var1, Var2, value
+
+ggplot(melted.cor.mat, aes(x = Var1, y = Var2, fill = value)) +
+  geom_tile() +
+  scale_fill_distiller(palette = "RdBu", limits = c(-1, 1)) +
+  coord_fixed() +
+  xlab("") + ylab("") +
+  ggtitle("Correlation Heatmap") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+```{r fig.width=12, fig.height=8}
+
+library(ggplot2); library(reshape2)
+
+df <- mlba::NYPDMotorVehicleCollisions
+df[df==""] <- NA
+n <- min(1000, nrow(df))
+
+# 0/1 missingness (first 1000 rows)
+
+miss_long <- melt(is.na(df[seq_len(n), , drop=FALSE]) * 1)
+names(miss_long) <- c("Row1","Variable","Missing")
+miss_long$Row0    <- miss_long$Row1 - 1
+miss_long$Missing <- factor(miss_long$Missing, levels=c(0,1),
+labels=c("Present","Missing"))
+
+# keep original column order so DATE is at the bottom
+
+miss_long$Variable <- factor(miss_long$Variable, levels = colnames(df))
+
+ggplot(miss_long, aes(Row0, Variable, fill = Missing)) +
+geom_tile() +
+scale_fill_manual(values = c(Present="white", Missing="red"), name = NULL) +
+
+# force 0..1000 on x-axis
+
+scale_x_continuous(limits = c(0,1000),
+breaks = c(0,250,500,700,1000),
+expand = c(0,0)) +
+labs(x = "Rows (0-based index)", y = "Columns", title = "Missing Data Heatmap") +
+coord_cartesian(expand = FALSE) +
+theme_minimal(base_size = 14) +
+theme(axis.text.x = element_text(angle = 45, hjust = 1),
+panel.grid = element_blank())
+
+library(ggplot2)
+library(gridExtra)
+
+# Aggregate mean MEDV by RAD and CHAS
+
+data.for.plot <- aggregate(MEDV ~ RAD + CHAS, data = housing.df, FUN = mean)
+data.for.plot$CHAS <- factor(data.for.plot$CHAS)
+names(data.for.plot)[3] <- "meanMEDV"
+
+# Scatter: LSTAT vs NOX, colored by CAT.MEDV
+
+g1 <- ggplot(housing.df, aes(x = LSTAT, y = NOX, color = factor(CAT.MEDV))) +
+geom_point(alpha = 0.6) +
+labs(color = "CAT.MEDV", x = "LSTAT", y = "NOX") +
+theme_minimal()
+
+# Bar chart: mean MEDV by RAD, faceted by CHAS
+
+g2 <- ggplot(data.for.plot, aes(x = factor(RAD), y = meanMEDV)) +
+geom_col() +
+facet_grid(CHAS ~ .) +
+labs(x = "RAD", y = "Avg. MEDV") +
+theme_minimal()
+
+# Arrange side by side
+
+grid.arrange(g1, g2, ncol = 2)
+
+```{r}
+
+library(ggplot2)
+library(gridExtra)
+
+g <- arrangeGrob(g1 + theme_bw(),
+                 g2 + theme_bw() + theme(legend.position="none"),
+                 ncol=2, nrow=1)
+ggsave(file=file.path("..", "figures", "chapter_03", "Viz-ColorPanel.pdf"), g,
+       width=8, height=3, units="in")
+```
+
+```{r}
+## simple plot
+# use plot() to generate a matrix of 4X4 panels with variable name on the diagonal,
+# and scatter plots in the remaining panels.
+plot(housing.df[, c(1, 3, 12, 13)])
+
+```{r}
+library(GGally)
+
+ggpairs(housing.df[, c(1, 3, 12, 13)],
+lower = list(continuous = wrap("points", alpha = 0.25, size = 0.3)))
+```
+
+```{r}
+## scatter plot: regular and log scale
+# alternative log-scale plot with ggplot
+library("gridExtra")
+library("ggplot2")
+
+g1 <- ggplot(housing.df) + geom_point(aes(x=CRIM, y=MEDV))
+g2 <- g1 +
+  scale_x_log10(breaks=10^(-2:2),
+    labels=format(10^(-2:2), scientific=FALSE, drop0trailing=TRUE))
+  scale_y_log10(breaks=c(5, 10, 20, 40))
+
+## boxplot: regular and log scale
+g3 <- ggplot(housing.df, aes(x=factor(CAT.MEDV), y=CRIM)) + geom_boxplot()
+g4 <- g3 + scale_y_log10()
+
+grid.arrange(g1, g2, g3, g4, ncol=2)
+```
+```{r}
+library(forecast)
+library(ggplot2)
+library(gridExtra)
+
+# Data
+Amtrak.df <- mlba::Amtrak
+ridership.ts <- ts(Amtrak.df$Ridership, start = c(1991, 1), end = c(2004, 3), freq = 12)
+
+# Quadratic trend model
+ridership.lm <- tslm(ridership.ts ~ trend + I(trend^2))
+
+# Frame for plotting
+ridership.df <- data.frame(
+  Year      = as.numeric(time(ridership.ts)),
+  Ridership = as.numeric(ridership.ts),
+  Fitted    = as.numeric(fitted(ridership.lm))
+)
+
+# g1: full series + fitted trend
+g1 <- ggplot(ridership.df, aes(x = Year, y = Ridership)) +
+  geom_line() +
+  geom_line(aes(y = Fitted), color = "blue", linewidth = 1) +
+  labs(title = "Ridership and Fitted Trend", x = "Year", y = "Ridership")
+
+# g2: first 2 years only
+g2 <- ggplot(subset(ridership.df, Year < 1993), aes(x = Year, y = Ridership)) +
+  geom_line(color = "red") +
+  labs(title = "First 2 Years", x = "Year", y = "Ridership")
+
+# g3: monthly average across years
+monthly.ridership.ts <- tapply(ridership.ts, cycle(ridership.ts), mean)
+monthly.df <- data.frame(Month = 1:12, Avg = as.numeric(monthly.ridership.ts))
+
+g3 <- ggplot(monthly.df, aes(x = Month, y = Avg)) +
+  geom_line() +
+  scale_x_continuous(
+    breaks = 1:12,
+    labels = c("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec")
+  ) +
+  labs(title = "Monthly Average Ridership", x = "Month", y = "Average")
+
+# g4: annual average
+annual.ridership.ts <- aggregate(ridership.ts, FUN = mean)   # yearly aggregate
+annual.df <- data.frame(
+  Year = as.numeric(time(annual.ridership.ts)),
+  Avg  = as.numeric(annual.ridership.ts)
+)
+
+g4 <- ggplot(annual.df, aes(x = Year, y = Avg)) +
+  geom_line() +
+  labs(title = "Annual Average Ridership", x = "Year", y = "Average")
+
+# Arrange plots
+grid.arrange(g1, g2, g3, g4, ncol = 2)
+
+
+```
+```{r}
+
+library(ggplot2)
+library(ggrepel)
+
+utilities.df <- mlba::Utilities
+
+ggplot(utilities.df, aes(x = Sales, y = Fuel_Cost)) +
+geom_point() +
+geom_text_repel(aes(label = Company)) +
+labs(x = "Sales", y = "Fuel Cost", title = "Fuel Cost vs Sales")
+
+```
+```{r}
+library(ggplot2)
+
+#Create Students
+universal.df <- mlba::UniversalBank
+no_personal_loan <- subset(universal.df, Personal.Loan == 0)
+personal_loan <- subset(universal.df, Personal.Loan == 1)
+ggplot(universal.df, aes(x=Income, y=CCAvg)) +
+    geom_jitter(data=no_personal_loan, width=5, height=0.2, alpha=0.5,
+                color="lightblue") +
+    geom_jitter(data=personal_loan, width=5, height=0.2, color="steelblue") +
+    labs(colour="Personal\nLoan")
+```
+```{r}
+
+library(GGally)
+library(ggplot2)
+
+ggparcoord(subset(housing.df, select=-CAT.MEDV), scale="uniminmax", alpha=0.3) +
+  facet_wrap(vars(housing.df$CAT.MEDV), nrow=2) + 
+  labs(x="Variable", y="Value")
+```
+```{r}
+library(igraph)
+ebay.df <- mlba::eBayNetwork
+
+# transform node ids to factors
+ebay.df[,1] <- as.factor(ebay.df[,1])
+ebay.df[,2] <- as.factor(ebay.df[,2])
+
+graph.edges <- as.matrix(ebay.df[,1:2])
+g <- graph.edgelist(graph.edges, directed=FALSE)
+isBuyer <- sapply(V(g)$name, function(node){ node %in% ebay.df[,2] })
+
+plot(g, vertex.label=NA, vertex.color=ifelse(isBuyer,  "lightblue", "steelblue"),
+     vertex.size=ifelse(isBuyer, 7, 10))
+```
+```{r}
+library(treemapify)
+library(ggplot2)
+
+# load data and add column for negative feedback
+tree.df <- mlba::eBayTreemap
+tree.df$negative.feedback <- 1* (tree.df$Seller.Feedback < 0)
+data <- aggregate(. ~ Brand + Category + Sub.Category, data=tree.df, mean)
+
+ggplot(data, aes(area=High.Bid, subgroup=Category, fill=-negative.feedback,
+                 label=Brand)) +
+    geom_treemap() + geom_treemap_subgroup_border() +
+    geom_treemap_subgroup_text(place="topleft", colour="black",
+                               min.size=5, size=12) +
+    geom_treemap_text(fontface="italic", colour="black", place="centre",
+                      min.size=5, size=8) +
+    scale_fill_gradient(low="#0396CC", high="#ABDCFF")
+
+```
+```{r}
+library(ggmap)
+library(ggplot2)
+us <- c(left=-125, bottom=24, right=-67, top=50)
+SCstudents <- mlba::SCstudents
+ggmap::register_stadiamaps(key="80f5154c-5410-4bfa-8c90-8dd2defc0ac2")
+map <- get_stadiamap(us, zoom=5)
+ggmap(map) +
+  geom_point(aes(x=longitude, y=latitude), data=SCstudents,
+    alpha=0.4, colour="red", size=0.75) +
+  labs(x="Longitude", y="Latitude")
+```
